@@ -1,0 +1,48 @@
+name: Verify GENETICA public privacy policy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/genetica/privacy-policy.html"
+      - ".github/workflows/verify-genetica-privacy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify anonymous HTTPS access and exact policy content
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://rameshgascngl-create.github.io/Zoology-and-Life-Sciences-Digital-Learning-Resources/docs/genetica/privacy-policy.html"
+          EXPECTED="docs/genetica/privacy-policy.html"
+          BODY="$(mktemp)"
+          trap 'rm -f "$BODY"' EXIT
+          for attempt in $(seq 1 12); do
+            HTTP_CODE="$(curl --proto '=https' --proto-redir '=https' --location --silent --show-error --max-time 20 --output "$BODY" --write-out '%{http_code}' "$URL" || true)"
+            if [[ "$HTTP_CODE" == "200" ]] &&
+               grep -Fq 'GENETICA' "$BODY" &&
+               grep -Fq 'rameshgascngl@gmail.com' "$BODY" &&
+               grep -Fq 'article lang="en"' "$BODY" &&
+               grep -Fq 'article lang="ta"' "$BODY" &&
+               cmp -s "$EXPECTED" "$BODY"; then
+              echo "privacy_url=$URL"
+              echo "privacy_http_200=PASS"
+              echo "privacy_grievance_email=PASS"
+              echo "privacy_bilingual=PASS"
+              echo "privacy_exact_content=PASS"
+              sha256sum "$BODY"
+              exit 0
+            fi
+            echo "attempt=$attempt http_status=$HTTP_CODE (policy verification not yet passed)"
+            sleep 10
+          done
+          echo "Published GENETICA policy failed anonymous HTTPS or exact-content verification." >&2
+          exit 1
